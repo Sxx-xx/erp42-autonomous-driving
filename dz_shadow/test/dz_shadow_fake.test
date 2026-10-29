@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- rostest dz_shadow dz_shadow_fake.test : fake sensors -> leader_tracker -> dz_decider; asserts a trial is logged. -->
+<launch>
+  <include file="$(find dz_shadow)/launch/dz_shadow_fake.launch">
+    <arg name="decel" value="3.0"/>
+    <arg name="log_dir" value="/ws/logs/rostest"/>
+  </include>
+  <test test-name="dz_shadow_fake_pipeline" pkg="dz_shadow" type="test_fake_pipeline.py" time-limit="60.0"/>
+</launch>

@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<!--
+  dz_shadow: shadow-mode staged stop/go prediction of the leader at yellow onset (log only, NO control output).
+
+  roslaunch dz_shadow dz_shadow.launch stopline_utm_x:=... stopline_utm_y:=... stopline_heading_deg:=... mode:=auto
+  Every parameter below can be overridden on the command line.  Nodes never publish /ctrl_cmd or /ERP42_* commands.
+-->
+<launch>
+  <!-- ======================= experiment ======================= -->
+  <arg name="mode"              default="auto"  doc="auto: yellow from the leader d/v band | manual: key / /dz/trigger | free: timed cycle"/>
+  <arg name="intersection_id"   default="200"/>
+  <arg name="signal_group"      default="1"/>
+  <arg name="theta"             default="0.05"  doc="commit when P &lt;= theta (STOP) or P &gt;= 1 - theta (GO)"/>
+  <arg name="session_name"      default=""      doc="log sub-folder name (default: timestamp)"/>
+  <arg name="log_dir"           default="/ws/logs" doc="inside the docker/ container; outside pass e.g. log_dir:=$HOME/dz_shadow_logs"/>
+
+  <!-- ======================= stop line ======================== -->
+  <!-- EITHER UTM point (+ approach heading, compass deg, strongly recommended) ... -->
+  <arg name="stopline_utm_x"      default=""/>
+  <arg name="stopline_utm_y"      default=""/>
+  <arg name="stopline_heading_deg" default="nan" doc="approach direction, compass deg clockwise from north; nan = use ego heading"/>
+  <!-- ... OR a waypoint index of an erp42_control_ob path file (erp42_planner_cits.py style) -->
+  <arg name="stopline_wp_index" default="-1"/>
+  <arg name="path_file"         default="24_kcity_bon.txt"/>
+
+  <!-- ======================= vehicle geometry ================= -->
+  <arg name="gps_to_front_m"    default="0.0"  doc="GNSS antenna -> ego front bumper along x [m]"/>
+  <arg name="lidar_to_front_m"  default="0.0"  doc="LiDAR origin -> ego front bumper along x [m]"/>
+  <arg name="leader_length_m"   default="0.0"  doc="leader rear (cluster centroid) -> leader front bumper [m]"/>
+  <arg name="lateral_offset_m"  default="0.0"  doc="lane centre offset of the LiDAR y axis [m, + left]"/>
+  <arg name="half_width_m"      default="1.75"/>
+  <arg name="min_range_m"       default="2.0"/>
+  <arg name="max_range_m"       default="60.0"/>
+  <arg name="ego_speed_scale"   default="0.0277777778" doc="/ERP42_velocity raw -> m/s (km/h x 10: 1/36)"/>
+  <arg name="navpvt_heading_offset_deg" default="180.0" doc="patched ublox publishes headMot - 180"/>
+  <arg name="lidar_forward_axis" default="x"/>
+
+  <!-- ======================= simulator / display ============== -->
+  <arg name="use_sim"           default="true"  doc="start spat_sim_dz.py (Spat_new on /v2x_data)"/>
+  <arg name="use_web"           default="true"  doc="start the driver web page on :8080"/>
+  <arg name="web_port"          default="8080"/>
+  <arg name="show_remaining"    default="false"/>
+  <arg name="yellow_s"          default="4.0"/>
+  <arg name="red_s"             default="10.0"/>
+  <arg name="green_min_s"       default="15.0"/>
+  <arg name="green_max_s"       default="40.0"/>
+  <arg name="green_timeout_s"   default="0.0"   doc="auto/manual: force yellow this long after arming (0 = never)"/>
+  <arg name="band_lo"           default="2.5"/>
+  <arg name="band_hi"           default="5.5"/>
+  <arg name="seed"              default="-1"/>
+
+  <!-- ======================= models =========================== -->
+  <arg name="model_backend"     default="numpy" doc="numpy (config/mlp_dva_weights.json, no scikit-learn needed) | sklearn (needs the exported version)"/>
+  <arg name="sklearn_version_policy" default="strict" doc="strict: stop on version mismatch | warn"/>
+
+  <!-- ======================= perception / recording =========== -->
+  <arg name="clustering"        default="dz" doc="dz: adaptive_clustering_oa_with_solo with a long-range ROI | include: existing adaptive_clustering_oa.launch (ROI x &lt;= 5.5 m!) | none"/>
+  <arg name="clustering_roi"    default="-0.4 65.0 -4.0 4.0 -0.6 0.3 0 180 1" doc="min_x max_x min_y max_y min_z max_z min_angle max_angle isTrackMission"/>
+  <arg name="lidar_topic"       default="/hesai/pandar"/>
+  <arg name="record"            default="true"/>
+  <arg name="bag_prefix"        default="$(arg log_dir)/dz_shadow"/>
+
+  <!-- ======================= nodes ============================ -->
+  <node pkg="dz_shadow" type="leader_tracker.py" name="leader_tracker" output="screen" required="true">
+    <param name="stopline_utm_x"   value="$(arg stopline_utm_x)"   unless="$(eval arg('stopline_utm_x') == '')"/>
+    <param name="stopline_utm_y"   value="$(arg stopline_utm_y)"   unless="$(eval arg('stopline_utm_y') == '')"/>
+    <param name="stopline_heading_deg" value="$(arg stopline_heading_deg)"/>
+    <param name="stopline_wp_index" value="$(arg stopline_wp_index)"/>
+    <param name="path_file"        value="$(arg path_file)"/>
+    <param name="gps_to_front_m"   value="$(arg gps_to_front_m)"/>
+    <param name="lidar_to_front_m" value="$(arg lidar_to_front_m)"/>
+    <param name="leader_length_m"  value="$(arg leader_length_m)"/>
+    <param name="lateral_offset_m" value="$(arg lateral_offset_m)"/>
+    <param name="half_width_m"     value="$(arg half_width_m)"/>
+    <param name="min_range_m"      value="$(arg min_range_m)"/>
+    <param name="max_range_m"      value="$(arg max_range_m)"/>
+    <param name="ego_speed_scale"  value="$(arg ego_speed_scale)"/>
+    <param name="navpvt_heading_offset_deg" value="$(arg navpvt_heading_offset_deg)"/>
+    <param name="lidar_forward_axis" value="$(arg lidar_forward_axis)"/>
+    <param name="max_gap_s"        value="0.5"/>
+    <param name="v_ma_window_s"    value="0.3"/>
+    <param name="a_ma_window_s"    value="0.3"/>
+  </node>
+
+  <node pkg="dz_shadow" type="dz_decider.py" name="dz_decider" output="screen" required="true">
+    <param name="intersection_id" value="$(arg intersection_id)"/>
+    <param name="signal_group"    value="$(arg signal_group)"/>
+    <param name="theta"           value="$(arg theta)"/>
+    <param name="model_backend"   value="$(arg model_backend)"/>
+    <param name="sklearn_version_policy" value="$(arg sklearn_version_policy)"/>
+    <param name="log_dir"         value="$(arg log_dir)"/>
+    <param name="session_name"    value="$(arg session_name)"/>
+    <param name="end_after_red_s" value="6.0"/>
+    <param name="preroll_s"       value="2.0"/>
+  </node>
+
+  <group if="$(arg use_sim)">
+    <node pkg="dz_shadow" type="spat_sim_dz.py" name="spat_sim_dz" output="screen">
+      <param name="mode"            value="$(arg mode)"/>
+      <param name="intersection_id" value="$(arg intersection_id)"/>
+      <param name="signal_group"    value="$(arg signal_group)"/>
+      <param name="yellow_s"        value="$(arg yellow_s)"/>
+      <param name="red_s"           value="$(arg red_s)"/>
+      <param name="green_min_s"     value="$(arg green_min_s)"/>
+      <param name="green_max_s"     value="$(arg green_max_s)"/>
+      <param name="green_timeout_s" value="$(arg green_timeout_s)"/>
+      <param name="seed"            value="$(arg seed)"/>
+      <param name="rate_hz"         value="10.0"/>
+    </node>
+  </group>
+
+  <node pkg="dz_shadow" type="spat_dz_trigger.py" name="spat_dz_trigger" output="screen" unless="$(eval arg('mode') == 'free')">
+    <param name="mode"    value="$(arg mode)"/>
+    <param name="band_lo" value="$(arg band_lo)"/>
+    <param name="band_hi" value="$(arg band_hi)"/>
+    <param name="seed"    value="$(arg seed)"/>
+    <param name="require_sim_status" value="$(arg use_sim)"/>
+  </node>
+
+  <group if="$(arg use_web)">
+    <node pkg="dz_shadow" type="dz_signal_web.py" name="dz_signal_web" output="screen">
+      <param name="intersection_id" value="$(arg intersection_id)"/>
+      <param name="signal_group"    value="$(arg signal_group)"/>
+      <param name="port"            value="$(arg web_port)"/>
+      <param name="show_remaining"  value="$(arg show_remaining)"/>
+    </node>
+  </group>
+
+  <!-- LiDAR clustering: the stock adaptive_clustering_oa.launch limits the ROI to x in [-0.4, 5.5] m, which cannot
+       see a leader 2 s ahead. 'dz' runs the same unmodified executable with a long-range ROI (args only). -->
+  <group if="$(eval arg('clustering') == 'dz')">
+    <node pkg="adaptive_clustering" type="adaptive_clustering_oa_with_solo" name="adaptive_clustering_oa"
+          args="ROI $(arg clustering_roi)" output="screen">
+      <param name="print_fps" value="false"/>
+    </node>
+  </group>
+  <group if="$(eval arg('clustering') == 'include')">
+    <include file="$(find adaptive_clustering)/launch/adaptive_clustering_oa.launch"/>
+  </group>
+
+  <group if="$(arg record)">
+    <node pkg="rosbag" type="record" name="dz_rosbag" output="screen"
+          args="-o $(arg bag_prefix) --lz4 -e '/dz/.*' /object_info /odom/filtered /ublox/navpvt /ERP42_velocity /v2x_data $(arg lidar_topic) /adaptive_clustering/markers"/>
+  </group>
+</launch>

@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>dz_shadow</name>
+  <version>0.1.0</version>
+  <description>
+    Shadow-mode (log only, no control output) staged stop/go prediction of the preceding human-driven
+    vehicle at yellow onset, for closed-course ERP42 experiments. Subscribes to the existing stack
+    (adaptive_clustering /object_info, v2x_signal_simulator-compatible /v2x_data, /odom/filtered,
+    /ublox/navpvt, /ERP42_velocity) and never publishes a control topic.
+  </description>
+  <maintainer email="dltjdwo05047@gmail.com">Sxx-xx</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  <build_depend>message_generation</build_depend>
+  <exec_depend>message_runtime</exec_depend>
+
+  <depend>rospy</depend>
+  <depend>std_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>v2x_msgs</depend>
+  <depend>vehicle_msgs</depend>
+  <depend>control_msgs</depend>
+  <depend>ublox_msgs</depend>
+  <exec_depend>rosbag</exec_depend>
+  <exec_depend>adaptive_clustering</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <!-- dz_decider.py (sklearn backend): scikit-learn == version in config/mlp_dva.yaml, joblib -->
+  <!-- dz_signal_web.py: python3-flask (falls back to http.server when missing) -->
+
+  <test_depend>rostest</test_depend>
+
+  <export>
+  </export>
+</package>

@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<!-- Bench test without the car: fake sensors + leader_tracker + dz_decider (+ optional simulator/trigger/web).
+     roslaunch dz_shadow dz_shadow_fake.launch            # leader brakes at t = 6 s -> expect STOP / actual stop
+     roslaunch dz_shadow dz_shadow_fake.launch decel:=0   # leader goes through      -> expect GO / actual go
+-->
+<launch>
+  <arg name="decel"      default="3.0"/>
+  <arg name="t_brake"    default="6.0"/>
+  <arg name="t_yellow"   default="6.0"/>
+  <arg name="v_lead"     default="8.0"/>
+  <arg name="v_ego"      default="8.0"/>
+  <arg name="gap0"       default="16.0"/>
+  <arg name="d0_lead"    default="80.0"/>
+  <arg name="with_sim"   default="false" doc="true: spat_sim_dz + auto trigger instead of the fake timed SPaT"/>
+  <arg name="use_web"    default="false"/>
+  <arg name="model_backend" default="numpy"/>
+  <arg name="sklearn_version_policy" default="strict"/>
+  <arg name="log_dir"    default="/ws/logs/fake"/>
+
+  <node pkg="dz_shadow" type="fake_sensors.py" name="fake_sensors" output="screen">
+    <param name="decel" value="$(arg decel)"/>
+    <param name="t_brake" value="$(arg t_brake)"/>
+    <param name="t_yellow" value="$(arg t_yellow)"/>
+    <param name="v_lead" value="$(arg v_lead)"/>
+    <param name="v_ego" value="$(arg v_ego)"/>
+    <param name="gap0" value="$(arg gap0)"/>
+    <param name="d0_lead" value="$(arg d0_lead)"/>
+    <param name="stopline_utm_x" value="0.0"/>
+    <param name="stopline_utm_y" value="100.0"/>
+    <param name="publish_spat" value="$(eval not arg('with_sim'))"/>
+  </node>
+
+  <include file="$(find dz_shadow)/launch/dz_shadow.launch">
+    <arg name="stopline_utm_x" value="0.0"/>
+    <arg name="stopline_utm_y" value="100.0"/>
+    <arg name="stopline_heading_deg" value="0.0"/>
+    <arg name="use_sim" value="$(arg with_sim)"/>
+    <arg name="mode" value="auto"/>
+    <arg name="green_min_s" value="2.0"/>
+    <arg name="green_max_s" value="3.0"/>
+    <arg name="use_web" value="$(arg use_web)"/>
+    <arg name="clustering" value="none"/>
+    <arg name="record" value="false"/>
+    <arg name="log_dir" value="$(arg log_dir)"/>
+    <arg name="model_backend" value="$(arg model_backend)"/>
+    <arg name="sklearn_version_policy" value="$(arg sklearn_version_policy)"/>
+  </include>
+</launch>
