@@ -41,7 +41,10 @@ spat_dz_trigger.py ─► /dz/trigger ─► spat_sim_dz.py ─► /v2x_data (Sp
 - [ ] `pip3 install flask` (없으면 http.server 대체로 동작은 함)
 - [ ] 벤치 테스트: `roslaunch dz_shadow dz_shadow_fake.launch` (가짜 센서, 앞차가 황색에 제동)
       → 터미널에 `=== YELLOW`, `Stage 1`, `t+0.5s MLP`, `>>> COMMIT STOP`, `<<< ACTUAL STOP` 순서가 찍히고
-      `/ws/logs/fake/<시각>/trials.csv`에 한 행이 생기면 정상. `decel:=0`이면 GO/go.
+      `/ws/logs/fake/<시각>/trials.csv`에 한 행이 생기면 정상(`correct=1`).
+      통과 시나리오: `decel:=0 t_yellow:=8.6` (황색 시점 d/v ≈ 1.7 s) → `>>> COMMIT GO`(t+1.0 s 전후), `<<< ACTUAL GO`, `correct=1`.
+      `decel:=0`만 주면 황색이 d/v ≈ 4.1 s(t50 2.67 s보다 상류)에서 켜져 모델이 정지로 예측한다
+      → `COMMIT STOP`(fallback) / `ACTUAL GO`, `correct=0`. 고장이 아니라 그 거리에서의 모델 예측이다.
 - [ ] 차량 치수 측정 → launch 인자: `gps_to_front_m`(GNSS 안테나→앞 범퍼), `lidar_to_front_m`(LiDAR 원점→앞 범퍼),
       `leader_length_m`(앞차 길이: 뒤면 중심→앞 범퍼; 승용차 약 4.5), `lateral_offset_m`
 - [ ] 태블릿을 노트북과 같은 Wi-Fi(핫스팟)에 두고 `http://<노트북 IP>:8080` 북마크

@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!-- Bench test without the car: fake sensors + leader_tracker + dz_decider (+ optional simulator/trigger/web).
      roslaunch dz_shadow dz_shadow_fake.launch            # leader brakes at t = 6 s -> expect STOP / actual stop
-     roslaunch dz_shadow dz_shadow_fake.launch decel:=0   # leader goes through      -> expect GO / actual go
+     roslaunch dz_shadow dz_shadow_fake.launch decel:=0 t_yellow:=8.6   # leader goes through, yellow at d/v ~ 1.7 s -> expect GO / actual go
+     (decel:=0 alone: yellow at d/v ~ 4.1 s, upstream of t50 -> the model commits STOP by fallback, actual go, correct=0)
 -->
 <launch>
   <arg name="decel"      default="3.0"/>
