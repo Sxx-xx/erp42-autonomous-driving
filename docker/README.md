@@ -47,7 +47,7 @@ python3 -m pytest /ws/src/erp42/dz_shadow/test/test_core.py -q   # 순수 파이
 # 터미널 1: 센서
 docker/exec.sh "roslaunch ublox_gps ublox_device.launch"
 docker/exec.sh "roslaunch gps_common fix_translator.launch"       # /ublox/fix -> /odom/filtered
-docker/exec.sh "roslaunch hesai_lidar hesai_lidar.launch"
+docker/exec.sh "roslaunch hesai_lidar hesai_lidar.launch timestamp_type:=realtime"   # realtime 필수 (dz_shadow/README_dz.md 1-3)
 docker/exec.sh "roslaunch erp42_control_ob erp42_main.launch"      # ERP42_status(/ERP42_velocity); 플래너는 수동 모드
 # 터미널 2: dz_shadow (클러스터링·시뮬레이터·트리거·웹·rosbag)
 docker/exec.sh "roslaunch dz_shadow dz_shadow.launch stopline_utm_x:=... stopline_utm_y:=... stopline_heading_deg:=... mode:=auto session_name:=day1"

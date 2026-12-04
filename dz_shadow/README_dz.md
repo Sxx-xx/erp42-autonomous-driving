@@ -50,6 +50,10 @@ spat_dz_trigger.py ─► /dz/trigger ─► spat_sim_dz.py ─► /v2x_data (Sp
 - [ ] 태블릿을 노트북과 같은 Wi-Fi(핫스팟)에 두고 `http://<노트북 IP>:8080` 북마크
 
 ### 1-2. 정지선 UTM 찍기
+스크립트로 찍기(구독만 함, 결과는 `<log_dir>/stopline.yaml`): 앞 범퍼를 정지선에 맞춰 정차 → `rosrun dz_shadow mark_stopline.py point`
+(5 s 평균, 10 cm 넘게 흔들리면 저장 거부, RTK FIX가 아니면 경고) → 20–30 m 상류에서 실행 후 정지선 쪽으로 직진
+`rosrun dz_shadow mark_stopline.py heading`(10 m 주행 궤적의 heading, navpvt 값과 비교) → `rosrun dz_shadow mark_stopline.py show`가
+launch 인자를 출력한다. 손으로 찍는 방법은 아래.
 1. RTK FIX 상태에서 **앞 범퍼를 정지선에 맞춰** 정차, `rostopic echo -n1 /odom/filtered/pose/pose/position` → x, y 기록.
    (`/odom/filtered`는 gps_umd `utm_odometry_node`의 UTM 좌표, 안테나 위치. 앞 범퍼 기준으로 쓰려면 `gps_to_front_m`을 0으로
    두고 여기서 찍은 값을 그대로 쓰거나, 안테나 위치에서 찍고 `gps_to_front_m`을 넣는다. 둘 중 하나만.)
@@ -64,7 +68,7 @@ spat_dz_trigger.py ─► /dz/trigger ─► spat_sim_dz.py ─► /v2x_data (Sp
 # 1) 센서·측위 (기존과 동일)
 roslaunch ublox_gps ublox_device.launch
 roslaunch gps_common fix_translator.launch          # /ublox/fix -> /odom/filtered
-roslaunch hesai_lidar hesai_lidar.launch
+roslaunch hesai_lidar hesai_lidar.launch timestamp_type:=realtime   # 필수: 아래 설명
 roslaunch erp42_control_ob erp42_main.launch        # ERP42_status.py(/ERP42_velocity) — 플래너는 수동 모드로 두거나 끈다
 
 # 2) dz_shadow (클러스터링·시뮬레이터·트리거·웹·rosbag 포함)
@@ -77,6 +81,8 @@ roslaunch dz_shadow dz_shadow.launch \
 rostopic echo /dz/decision          # JSON: yellow / onset / stage / commit / label / end / status(1 Hz)
 rostopic echo /dz/leader_debug      # id, valid, d, v, a, g, d_ego
 ```
+- **`timestamp_type:=realtime` 필수**: 기본값이면 `/hesai/pandar`(→ `/object_info` → `/dz/leader`)의 stamp가 LiDAR 내부 시계
+  (동기 안 된 센서는 2020년)로 찍혀 `dz_decider`가 황색 시각(ROS 시계)과 맞추지 못한다. `rostopic delay /hesai/pandar`가 0.1–0.2 s면 정상.
 - `clustering:=dz`(기본): 기존 `adaptive_clustering_oa_with_solo` 실행파일을 **그대로** 장거리 ROI 인자로 띄운다
   (`clustering_roi:="-0.4 65 -4 4 -0.6 0.3 0 180 1"`). 기존 `adaptive_clustering_oa.launch`는 ROI가 x ≤ 5.5 m라 2 s 간격의
   앞차가 보이지 않는다. 그대로 include하려면 `clustering:=include`, 다른 터미널에서 띄우면 `clustering:=none`.
@@ -92,6 +98,8 @@ rostopic echo /dz/leader_debug      # id, valid, d, v, a, g, d_ego
   `~trigger_on_first_yellow`).
   - auto: 시뮬레이터는 녹색을 무작위 15–40 s 유지한 뒤 "armed"(`/dz/sim_status`). 그 뒤 앞차 d/v가 2.5–5.5 s 띠에 들어오면
     띠 안의 무작위 지점에서 황색. 한 접근에 한 번만 트리거되고, 앞차가 다시 띠 상류(d/v > 5.5)로 가거나 3 s 이상 안 보이면 재장전.
+    황색 목표 시점을 띠 안에서 뽑은 뒤 d/v가 샘플 사이에 목표와 띠 하한을 함께 건너뛰면 그 자리에서 바로 켠다(`in_band = 0`으로 기록).
+    자차가 정지선에서 멀어지는 동안(1 s에 0.3 m 초과: 후진·복귀)은 앞차를 무시한다 — 복귀 중 가짜 trial 방지.
   - manual: `/dz/trigger`(Empty) 수신 시 황색(armed 상태의 녹색일 때만 수락, 아니면 로그로 거부 이유 출력).
 - **진행**: t0에 Stage 1 `P0 = sigmoid(b0 + b1·d/v)`와 `P_mlp0 = MLP_0.0(d,v,a)`; t0+0.5/1.0/1.5/2.0 s에 각 시점 모델.
   `P ≥ 0.95 → GO`, `P ≤ 0.05 → STOP` 확정(θ = 0.05), 그 시점에 앞차가 이미 정지선을 넘었으면(d ≤ 0) GO 확정,
@@ -110,15 +118,19 @@ rostopic echo /dz/leader_debug      # id, valid, d, v, a, g, d_ego
   dist_to_outcome_after_commit(확정 시점 d − 정지/통과 시점 d), correct, g_min, yellow_s, t_red, end_time, end_reason, n_samples, n_invalid, theta, in_band`
 - `timeseries.csv` : 0.1 s 행(t0 − 2 s 프리롤 포함) — `t_rel, d, v, v_raw, a, a_raw, g, lat, d_ego, v_ego, valid, observed, signal_state, stage, P_stage, committed, decision, label`
 - `session.yaml` : 노드 파라미터, 모델 파일 sha256, sklearn/python 버전, t50
-- `dz_shadow_<시각>.bag` : `/object_info /odom/filtered /ublox/navpvt /ERP42_velocity /v2x_data /dz/* /hesai/pandar /adaptive_clustering/markers` (`-a` 아님)
+- `<log_dir>/dz_shadow_<시각>.bag`(세션 폴더가 아니라 `log_dir` 바로 아래, 실측 약 0.4 GB/분) : `/object_info /odom/filtered /ublox/navpvt /ERP42_velocity /v2x_data /dz/* /hesai/pandar /adaptive_clustering/markers` (`-a` 아님)
 
 ### 1-6. 좌표·단위 메모 (코드가 가정하는 것)
 - `/object_info` (`vehicle_msgs/ObjectInfo`): LiDAR 프레임(`PandarXT-16`) 클러스터 중심 `centerX`(전방 +), `centerY`(좌 +), m, LiDAR 주기 10 Hz.
   `lengthX`는 **y 폭**, `lengthY`는 **z 높이**(이름과 다름). 구독자가 있을 때만 발행된다.
   센서 장착 방향이 다르면 `lidar_forward_axis:=y`, `lidar_left_sign`로 바꾼다.
 - `/ERP42_velocity` (`control_msgs/Velocity`): ERP42 피드백 원값(km/h × 10) → `ego_speed_scale = 1/36`으로 m/s. 1 s 이상 끊기면 GNSS 속도로 대체.
+  `ERP42_status.py`의 `Speed_Conv`가 하위 바이트 bit 7을 부호로 취급해 **원값 128–255(12.8–25.5 km/h)에서 음수**가 나온다
+  → `leader_tracker`는 절댓값을 쓴다(`~ego_speed_abs`, 기본 true). 부호가 없으므로 후진 중에도 양수다.
 - `/ublox/navpvt.heading`: 패치된 ublox 노드가 `headMot(deg) − 180`을 **int32**로 발행 → `navpvt_heading_offset_deg = 180`을 더해 진북 기준 heading.
   odom 궤적에서 구한 heading과 90° 이상 다르면 경고(`check ~navpvt_heading_offset_deg`)를 찍는다.
+  패치된 노드는 NavPVT의 **heading 외 필드를 모두 0으로** 발행한다(fixType·flags 포함) → RTK 상태는 `/ublox/fix`의 `status`(2 = FIX)로 본다.
+  2026-12-04 실차에서 이 heading(+180)은 궤적 heading과 80–150° 달랐다 → `stopline_heading_deg`를 반드시 주고 ego heading에 의존하지 않는다.
 - 거리 정의: `d_ego` = 자차 앞 범퍼→정지선(접근 heading 방향 투영), `g` = 자차 앞 범퍼→앞차 클러스터 중심,
   **`d = d_ego − g − leader_length_m`** (앞차 앞 범퍼→정지선). `v_L = v_ego + dg/dt`(중앙 차분), `a_L` = v의 중앙 차분 + 0.3 s 이동평균
   (`a_raw`, `v_raw`도 기록). 발행 샘플은 최신 LiDAR 프레임보다 0.2 s 뒤 시각을 가리킨다(`header.stamp`).

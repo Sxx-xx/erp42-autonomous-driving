@@ -37,6 +37,7 @@ catkin_install_python(PROGRAMS
   nodes/fake_sensors.py
   scripts/check_models.py
   scripts/export_mlp_weights.py
+  scripts/mark_stopline.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION}
 )
 
