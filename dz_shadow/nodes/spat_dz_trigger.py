@@ -11,6 +11,7 @@
 import json
 import sys
 import threading
+from collections import deque
 
 import rospy
 from std_msgs.msg import Empty, String
@@ -26,6 +27,7 @@ class TriggerNode(object):
         self.mode = gp('~mode', 'auto')
         self.pub = rospy.Publisher('/dz/trigger', Empty, queue_size=1)
         self.pub_dbg = rospy.Publisher('/dz/trigger_status', String, queue_size=1)
+        self.dego_hist = deque()     # (t, d_ego) over the last second
         self.armed = True            # assume armed when no simulator status is available (real OBU / original sim)
         self.sim_state = None
         self.last_status_t = None
@@ -73,6 +75,14 @@ class TriggerNode(object):
             if self.last_status_t is not None and now - self.last_status_t > 2.0:
                 armed = False
         valid = bool(m.valid) and m.v > self.v_min and m.d > 0
+        # Ego moving AWAY from the stop line (driving/reversing back to the start): the ERP42 speed feedback is
+        # unsigned, so the leader looks like it approaches. Ignore the leader while d_ego grows.
+        if m.d_ego == m.d_ego:
+            self.dego_hist.append((now, float(m.d_ego)))
+            while self.dego_hist and now - self.dego_hist[0][0] > 1.0:
+                self.dego_hist.popleft()
+            if now - self.dego_hist[0][0] >= 0.5 and m.d_ego - self.dego_hist[0][1] > 0.3:
+                valid = False
         tt = (m.d / m.v) if valid else None
         if self.band.update(now, armed, valid, tt):
             self.fire('leader d/v = %.2f s (target %.2f s), d = %.1f m, v = %.2f m/s' % (tt, self.band.target_tt, m.d, m.v))

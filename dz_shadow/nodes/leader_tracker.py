@@ -60,6 +60,7 @@ class LeaderTrackerNode(object):
         # ego
         self.ego_speed_source = gp('~ego_speed_source', 'erp42')      # erp42 | odom
         self.ego_speed_scale = float(gp('~ego_speed_scale', 1.0 / 36.0))  # raw ERP42 (km/h x 10) -> m/s
+        self.ego_speed_abs = bool(gp('~ego_speed_abs', True))         # see cb_vel: sign of the ERP42 feedback is unreliable
         self.gps_to_front_m = float(gp('~gps_to_front_m', 0.0))
         self.heading_offset = float(gp('~navpvt_heading_offset_deg', 180.0))
         self.heading_source = gp('~heading_source', 'navpvt')          # navpvt | odom_track
@@ -157,7 +158,10 @@ class LeaderTrackerNode(object):
 
     def cb_vel(self, msg):
         with self.lock:
-            self.v_erp = float(msg.velocity) * self.ego_speed_scale
+            v = float(msg.velocity) * self.ego_speed_scale
+            # ERP42_status.py Speed_Conv negates the value when bit 7 of the LOW speed byte is set, so the
+            # feedback flips sign for raw 128..255 (12.8-25.5 km/h). The magnitude is right; forward driving only.
+            self.v_erp = abs(v) if self.ego_speed_abs else v
             self.v_erp_t = rospy.Time.now().to_sec()
 
     def _ego_state(self):

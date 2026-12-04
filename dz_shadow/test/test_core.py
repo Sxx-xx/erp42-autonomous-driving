@@ -310,6 +310,22 @@ class TestPhases(unittest.TestCase):
                 fired_at.append(tt)
         self.assertEqual(len(fired_at), 2)
 
+    def test_band_trigger_fires_late_when_tt_jumps_past_target(self):
+        # field case 2026-12-04: target drawn near band_lo, noisy tt jumped from above the target to below band_lo
+        for seed in range(30):
+            bt = BandTrigger(2.5, 5.5, seed=seed)
+            self.assertFalse(bt.update(0.0, True, True, 9.0))
+            self.assertFalse(bt.update(0.1, True, True, 5.5))       # target drawn in [2.5, 5.5]
+            tgt = bt.target_tt
+            self.assertFalse(bt.update(0.2, True, True, tgt + 0.01))
+            self.assertTrue(bt.update(0.3, True, True, 2.2))         # jumped below the band: still fires, once
+            self.assertFalse(bt.update(0.4, True, True, 2.0))
+
+    def test_band_trigger_skips_when_first_seen_below_band(self):
+        bt = BandTrigger(2.5, 5.5, seed=3)
+        self.assertFalse(bt.update(0.0, True, True, 9.0))
+        self.assertFalse(any(bt.update(0.1 + k * 0.1, True, True, 2.0 - k * 0.1) for k in range(10)))
+
     def test_band_trigger_not_armed(self):
         bt = BandTrigger(2.5, 5.5, seed=7)
         self.assertFalse(any(bt.update(k * 0.1, armed=False, valid=True, tt=5.0 - k * 0.05) for k in range(60)))

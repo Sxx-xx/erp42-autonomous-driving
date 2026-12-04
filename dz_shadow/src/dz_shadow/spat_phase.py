@@ -150,9 +150,12 @@ class BandTrigger(object):
                 self.fired = True
                 return True
         elif tt < self.band_lo:
-            # passed through the band without firing (fast approach / late arming): skip this approach
             self.fired = True
-            self.target_tt = None
+            if self.target_tt is not None:
+                # a target was already drawn inside the band and tt jumped past it (and past band_lo) between
+                # two samples (noisy v, accelerating leader): fire now, slightly late, instead of losing the approach
+                return True
+            # reached the band already below it (fast approach / late arming): skip this approach
         return False
 
     def _rearm(self):
